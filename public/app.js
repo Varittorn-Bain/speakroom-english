@@ -89,6 +89,7 @@ let filter = "all",
   archiveUrls = [],
   viewToken = 0,
   ttsSerial = 0;
+let disposeCoach = null;
 let currentView = "",
   toastTimer;
 function toast(m) {
@@ -194,24 +195,52 @@ function pickToday() {
       ? get("qa-update")
       : lessons[(index - 1) % lessons.length];
 }
-function duePhrases() {
-  const now = Date.now(),
-    result = [],
-    seen = new Set();
-  for (const row of log) {
-    const phrase = row.phrase;
-    if (!phrase || seen.has(phrase)) continue;
-    seen.add(phrase);
-    const learned = new Date(row.time).setHours(0, 0, 0, 0),
-      today = new Date(now).setHours(0, 0, 0, 0);
-    const days = Math.round((today - learned) / 86400000);
-    if (days >= 1) result.push({ phrase, row, days });
+function reviewState() {
+  try {
+    return JSON.parse(localStorage.getItem("speakroom-reviews") || "{}");
+  } catch {
+    return {};
   }
-  return result.sort(
-    (a, b) =>
-      Number(b.days === 7) - Number(a.days === 7) ||
-      Number(b.days === 1) - Number(a.days === 1),
-  );
+}
+function duePhrases() {
+  const records = reviewState(),
+    seen = new Set(),
+    result = [];
+  const today = new Date().setHours(0, 0, 0, 0);
+  for (const row of log) {
+    if (!row.phrase || seen.has(row.phrase)) continue;
+    seen.add(row.phrase);
+    const learned = new Date(row.time).setHours(0, 0, 0, 0);
+    const saved = records[row.phrase];
+    const stage = saved?.source === row.id ? saved.stage : 0;
+    const due = saved?.source === row.id ? saved.next : learned + 86400000;
+    if (stage < 2 && today >= due)
+      result.push({ row, phrase: row.phrase, stage, learned, due });
+  }
+  return result.sort((a, b) => a.due - b.due);
+}
+function markReview(remembered) {
+  const item = duePhrases()[0];
+  if (!item) return;
+  const records = reviewState(),
+    tomorrow = new Date();
+  tomorrow.setHours(0, 0, 0, 0);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  records[item.phrase] = {
+    source: item.row.id,
+    stage: remembered ? item.stage + 1 : item.stage,
+    next: remembered
+      ? Math.max(tomorrow.getTime(), item.learned + 7 * 86400000)
+      : tomorrow.getTime(),
+  };
+  try {
+    localStorage.setItem("speakroom-reviews", JSON.stringify(records));
+  } catch {
+    toast("เก็บผลทวนวลีไม่ได้");
+    return;
+  }
+  if (duePhrases().length) review();
+  else navTo("today");
 }
 function today() {
   const l = pickToday(),
@@ -296,6 +325,9 @@ function today() {
 function library() {
   main.innerHTML =
     head("คลังบทฝึก", '<span class="pill">8 สัปดาห์ · 16 บท</span>') +
+    '<a class="textbutton back" href="#coach">' +
+    icon("mic") +
+    " คุยอิสระกับ AI ในเครื่อง</a>" +
     '<div class="filters">' +
     [
       ["all", "ทั้งหมด"],
@@ -769,7 +801,7 @@ function result() {
     '</p><div class="actions spacer">' +
     button("retry", "ฝึกอีกรอบ", "btn", "repeat") +
     button("fresh", "ลองโจทย์ใหม่", "btn outline", "arrow") +
-    "</div></div></div>";
+    '</div><a class="inline textbutton" href="#coach">ลองสนทนาต่อกับ AI ในเครื่อง</a></div></div>';
 }
 function review(show = false) {
   const d = duePhrases()[0];
@@ -789,7 +821,11 @@ function review(show = false) {
       ? '<p class="en spacer" lang="en">' +
         esc(d.phrase) +
         "</p>" +
-        button("hearphrase", "ฟังวลี", "inline", "sound")
+        button("hearphrase", "ฟังวลี", "inline", "sound") +
+        '<div class="actions spacer">' +
+        button("remember", "นึกได้เอง", "control") +
+        button("reviewagain", "ทวนอีกทีพรุ่งนี้", "control") +
+        "</div>"
       : button("showphrase", "ดูวลี", "btn spacer")) +
     '<div class="actions spacer">' +
     button("usephrase", "นำไปใช้ในบทสนทนา", "control", "mic") +
@@ -914,6 +950,10 @@ async function progress() {
 function route() {
   ++viewToken;
   const next = location.hash.slice(1) || "today";
+  if (disposeCoach) {
+    disposeCoach();
+    disposeCoach = null;
+  }
   if (currentView === "practice" && next !== "practice") {
     pauseClock();
     stopAudio();
@@ -940,7 +980,20 @@ function route() {
     )
     .join("");
   if (next === "practice") practice();
-  else if (next === "library") library();
+  else if (next === "coach") {
+    const token = viewToken;
+    main.innerHTML = '<p role="status">กำลังเปิดโหมดคุยอิสระ…</p>';
+    import("./coach-screen.js")
+      .then(({ mountCoach }) => {
+        if (viewToken === token)
+          disposeCoach = mountCoach(main, get(report?.lesson) || get("lunch"));
+      })
+      .catch(() => {
+        if (viewToken === token)
+          main.innerHTML =
+            '<p class="notice">เปิดโหมด AI ไม่สำเร็จ</p><a class="control" href="#library">กลับไปที่บทฝึก</a>';
+      });
+  } else if (next === "library") library();
   else if (next === "progress") progress();
   else if (next === "result") result();
   else if (next === "assessment") assessments();
@@ -1030,6 +1083,10 @@ async function action(act) {
   }
   if (act === "assessment" || act === "review") {
     navTo(act);
+    return;
+  }
+  if (act === "remember" || act === "reviewagain") {
+    markReview(act === "remember");
     return;
   }
   if (act === "showphrase") {

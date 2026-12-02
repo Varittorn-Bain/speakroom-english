@@ -1,48 +1,92 @@
+import { voicePrompts } from "./voice-prompts.js";
+
 let activeSpeech;
 let activeVoice;
+let clipPlayer;
 let preferRecorder = false;
 
 export function stopSpeaking() {
-  if (activeSpeech) {
-    const finish = activeSpeech;
-    finish(false);
-    window.speechSynthesis.cancel();
-  }
+  activeSpeech?.cancel();
 }
 
 export function speak(text, onEnd) {
   stopSpeaking();
-  const synth = window.speechSynthesis;
-  if (!text || activeVoice || !synth || !window.SpeechSynthesisUtterance) {
+  if (!text || activeVoice) {
     onEnd?.(false);
     return Promise.resolve(false);
   }
   return new Promise((resolve) => {
-    const line = new SpeechSynthesisUtterance(text);
-    const voices = synth.getVoices();
-    line.voice =
-      voices.find((voice) => /^en[-_]US$/i.test(voice.lang)) ||
-      voices.find((voice) => /^en\b/i.test(voice.lang)) ||
-      null;
-    line.lang = line.voice?.lang || "en-US";
-    line.rate = 0.9;
+    const synth = window.speechSynthesis;
+    const clip = Object.hasOwn(voicePrompts, text) ? voicePrompts[text] : null;
+    let line;
+    let timer;
+    let playingClip = false;
+    const controls = { cancel: () => finish(false) };
+    activeSpeech = controls;
 
+    function stopNative() {
+      if (!line) return;
+      line.onstart = line.onend = line.onerror = null;
+      line = null;
+      synth.cancel();
+    }
     function finish(played) {
-      if (activeSpeech !== finish) return;
+      if (activeSpeech !== controls) return;
       activeSpeech = null;
       clearTimeout(timer);
-      line.onend = line.onerror = null;
+      stopNative();
+      if (playingClip) {
+        clipPlayer.onended = clipPlayer.onerror = null;
+        clipPlayer.pause();
+      }
       resolve(played);
       onEnd?.(played);
     }
-    activeSpeech = finish;
-    const timer = setTimeout(stopSpeaking, Math.max(12000, text.length * 150));
-    line.onend = () => finish(true);
-    line.onerror = () => finish(false);
+    function startClip() {
+      if (activeSpeech !== controls || playingClip) return;
+      clearTimeout(timer);
+      stopNative();
+      if (!clip) {
+        finish(false);
+        return;
+      }
+      playingClip = true;
+      // Reuse the player so a mobile browser can retain playback permission
+      // granted by the learner's initial tap.
+      clipPlayer ??= new Audio();
+      clipPlayer.src = new URL(
+        "./voices/" + clip + ".m4a",
+        import.meta.url,
+      ).href;
+      clipPlayer.onended = () => finish(true);
+      clipPlayer.onerror = () => finish(false);
+      timer = setTimeout(() => finish(false), 20000);
+      clipPlayer.play().catch(() => finish(false));
+    }
+
+    const voices = synth?.getVoices() || [];
+    const voice =
+      voices.find((v) => /^en[-_]US$/i.test(v.lang)) ||
+      voices.find((v) => /^en[-_]/i.test(v.lang));
+    if (!synth || !window.SpeechSynthesisUtterance || (!voice && clip)) {
+      startClip();
+      return;
+    }
     try {
+      line = new SpeechSynthesisUtterance(text);
+      if (voice) line.voice = voice;
+      line.lang = voice?.lang || "en-US";
+      line.rate = 0.9;
+      line.onend = () => finish(true);
+      line.onerror = startClip;
+      line.onstart = () => {
+        clearTimeout(timer);
+        timer = setTimeout(startClip, Math.max(9000, text.length * 160));
+      };
+      timer = setTimeout(startClip, 1800);
       synth.speak(line);
     } catch {
-      finish(false);
+      startClip();
     }
   });
 }

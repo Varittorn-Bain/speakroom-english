@@ -17,6 +17,8 @@ Open http://localhost:4173. For a separate phone use the HTTPS Pages link.
 
 ## Speech and data
 
-GitHub Pages serves the files in `public/`. The conversation engine runs in the browser and follows the lesson's goals. Native speech recognition may use the browser vendor's speech service. The app asks before invoking it. Recording-only mode keeps audio on the device. Saved clips live in IndexedDB and can be deleted in the progress view. Session history, confirmed replies, and review phrases stay in browser storage. Clearing site data also clears progress.
+GitHub Pages serves the files in `public/`. Guided role-plays run in the browser and follow the lesson's goals. If browser speech playback fails, common prompts have bundled English audio. Credits and the voice license are in `public/voices/`. Native speech recognition may use the browser vendor's speech service. The app asks before invoking it. Recording-only mode keeps audio on the device. Saved clips live in IndexedDB and can be deleted in the progress view. Session history, confirmed replies, and review phrases stay in browser storage. Clearing site data also clears progress.
+
+An optional free-conversation mode runs SmolLM2 in a browser worker. The learner must explicitly start the first download (roughly 140–160 MB from Hugging Face and jsDelivr). The model receives the transcript on the device, and the free conversation has no score. The small model can give vague replies. Download time, memory, and reply speed depend on the browser and device. The guided lessons are ready immediately.
 
 The separate optional Worker in `worker/` supports online prompt rephrasing and transcription when deployed alongside the static files on a suitable private host with a server-side `OPENAI_API_KEY`. The published GitHub Pages app uses the local lesson engine. No API credentials are needed for normal practice.
