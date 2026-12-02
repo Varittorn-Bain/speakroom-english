@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#203e32" />
+    <meta
+      name="description"
+      content="ฝึกพูดภาษาอังกฤษวันละ 20 นาที จากสถานการณ์ในชีวิตประจำวันและงาน QA"
+    />
+    <title>Speakroom · ฝึกพูดภาษาอังกฤษ</title>
+    <link rel="icon" href="./mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <a class="skip" href="#app">ไปที่เนื้อหา</a>
+    <header>
+      <div class="bar">
+        <a class="brand" href="#today" aria-label="Speakroom หน้าแรก"
+          ><span class="mark" aria-hidden="true"
+            ><i></i><i></i><i></i><i></i></span
+          >Speakroom<span class="branddot" aria-hidden="true">.</span></a
+        >
+        <nav aria-label="เมนูหลัก"></nav>
+      </div>
+    </header>
+    <main id="app" tabindex="-1"></main>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
